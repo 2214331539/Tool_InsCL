@@ -38,6 +38,13 @@ The implementation dynamically reads cumulative row counts and global tool-ID
 order from the shared data manifest and previous checkpoint. It never hardcodes
 the number of tools.
 
+The classifier keeps float32 master weights for numerical stability while the
+frozen LLaMA forward uses bf16. The default classifier learning rate is `1e-4`.
+
+The default schedule runs at most 10 epochs for base and every incremental
+stage. After at least two epochs, training stops when the epoch-average global
+CE loss decreases by less than 5% relative to the preceding epoch.
+
 ## Explicit exclusions
 
 This version contains no:

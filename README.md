@@ -25,6 +25,7 @@ Quick entry points:
 bash scripts/run_faithful_lora.sh
 bash scripts/run_faithful_converged.sh
 bash scripts/run_classifier_aligned.sh
+bash scripts/run_classifier_aligned_max10_loss5pct.sh
 ```
 
 The ToolHCL source/data root and local LLaMA path are configured through

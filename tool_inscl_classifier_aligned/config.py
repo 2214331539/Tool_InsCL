@@ -17,11 +17,14 @@ class ClassifierAlignedConfig:
     micro_batch_size: int = 16
     gradient_accumulation_steps: int = 2
     eval_batch_size: int = 16
-    learning_rate: float = 1e-3
+    learning_rate: float = 1e-4
     weight_decay: float = 0.01
     max_grad_norm: float = 0.5
-    base_epochs: int = 2
-    incremental_epochs: int = 2
+    base_epochs: int = 10
+    incremental_epochs: int = 10
+    minimum_epochs: int = 2
+    early_stopping_relative_delta: float = 0.05
+    early_stopping_patience: int = 1
 
     @property
     def effective_batch_size(self):

@@ -43,6 +43,17 @@ class QueryCollator:
         return batch
 
 
+def relative_loss_update(previous_loss, current_loss, plateau_epochs, relative_delta):
+    if previous_loss is None:
+        return None, False, 0
+    relative_decrease = (float(previous_loss) - float(current_loss)) / max(
+        abs(float(previous_loss)), 1e-12
+    )
+    is_plateau = relative_decrease < float(relative_delta)
+    next_plateau_epochs = int(plateau_epochs) + 1 if is_plateau else 0
+    return relative_decrease, is_plateau, next_plateau_epochs
+
+
 def load_training_rows(inscl_root, stage, limit=None):
     current_path = shared_asset_root(inscl_root) / "data" / f"train_{stage}.jsonl"
     current = list(iter_jsonl(current_path))
@@ -126,8 +137,20 @@ def train_stage(
     collator = QueryCollator(tokenizer, config["max_length"])
     optimizer = _build_optimizer(model, config)
     epochs = int(config["base_epochs"] if stage == "base" else config["incremental_epochs"])
+    minimum_epochs = int(config.get("minimum_epochs", 2))
+    relative_delta = float(config.get("early_stopping_relative_delta", 0.05))
+    patience = int(config.get("early_stopping_patience", 1))
+    if epochs < 1 or minimum_epochs < 1 or minimum_epochs > epochs:
+        raise ValueError(
+            f"Invalid epoch schedule: minimum_epochs={minimum_epochs}, max_epochs={epochs}"
+        )
+    if relative_delta < 0 or patience < 1:
+        raise ValueError("Early-stopping relative delta must be non-negative and patience positive")
     gradient_accumulation = int(config["gradient_accumulation_steps"])
     epoch_records = []
+    plateau_epochs = 0
+    stopped_early = False
+    stopping_reason = f"maximum {epochs} epochs reached"
     old_checksum_before = (
         tensor_checksum(model.classifier_old.weight) if model.classifier_old is not None else None
     )
@@ -179,6 +202,13 @@ def train_stage(
             iterator.set_postfix(loss=f"{loss.item():.4f}", updates=updates)
         elapsed = time.monotonic() - epoch_start
         average_loss = running / max(samples, 1)
+        previous_loss = epoch_records[-1]["average_global_ce"] if epoch_records else None
+        relative_decrease, is_plateau, plateau_epochs = relative_loss_update(
+            previous_loss,
+            average_loss,
+            plateau_epochs,
+            relative_delta,
+        )
         epoch_records.append(
             {
                 "epoch": epoch + 1,
@@ -187,9 +217,25 @@ def train_stage(
                 "optimizer_updates": updates,
                 "epoch_seconds": elapsed,
                 "samples_per_second": samples / max(elapsed, 1e-9),
+                "loss_relative_decrease": relative_decrease,
+                "relative_decrease_threshold": relative_delta,
+                "is_plateau_epoch": bool(is_plateau),
+                "consecutive_plateau_epochs": plateau_epochs,
             }
         )
-        print(f"[classifier-aligned][epoch] stage={stage} epoch={epoch + 1} loss={average_loss:.8f}")
+        print(
+            f"[classifier-aligned][epoch] stage={stage} epoch={epoch + 1}/{epochs} "
+            f"loss={average_loss:.8f} relative_decrease={relative_decrease} "
+            f"plateau={plateau_epochs}/{patience}"
+        )
+        if epoch + 1 >= minimum_epochs and plateau_epochs >= patience:
+            stopped_early = True
+            stopping_reason = (
+                f"loss relative decrease remained below {relative_delta:.2%} for "
+                f"{plateau_epochs} epoch(s) after minimum {minimum_epochs} epochs"
+            )
+            print(f"[classifier-aligned][early-stop] stage={stage}: {stopping_reason}")
+            break
 
     if model.classifier_old is not None and tensor_checksum(model.classifier_old.weight) != old_checksum_before:
         raise RuntimeError("Frozen inherited classifier rows changed during training")
@@ -209,6 +255,15 @@ def train_stage(
         "loss": "global cross entropy over all cumulative tools",
         "parameter_summary": model.parameter_summary(),
         "epoch_records": epoch_records,
+        "training_schedule": {
+            "minimum_epochs": minimum_epochs,
+            "maximum_epochs": epochs,
+            "early_stopping_metric": "epoch_average_global_ce_relative_decrease",
+            "early_stopping_relative_delta": relative_delta,
+            "early_stopping_patience": patience,
+        },
+        "stopped_early": stopped_early,
+        "stopping_reason": stopping_reason,
         "stage_train_seconds": time.monotonic() - started,
         "completed_at": utc_timestamp(),
     }

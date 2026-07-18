@@ -64,6 +64,27 @@ def train_all(config, device="cuda:0", train_limit=None):
     return payload
 
 
+def train_one_stage(config, stage, device="cuda:0", train_limit=None):
+    if stage not in STAGES:
+        raise ValueError(stage)
+    payload = initialize_config(config)
+    checkpoint_dir = Path(payload["checkpoint_dir"])
+    index = STAGES.index(stage)
+    output = checkpoint_dir / f"{stage}.pt"
+    previous = checkpoint_dir / f"{STAGES[index - 1]}.pt" if index else None
+    if previous is not None and not previous.exists():
+        raise FileNotFoundError(f"Previous checkpoint required for {stage}: {previous}")
+    return train_stage(
+        config.inscl_root,
+        stage,
+        payload,
+        output_checkpoint=output,
+        previous_checkpoint=previous,
+        device=device,
+        train_limit=train_limit,
+    )
+
+
 def evaluate(config, device="cuda:0", limit=None):
     payload = initialize_config(config)
     metrics = evaluate_all(

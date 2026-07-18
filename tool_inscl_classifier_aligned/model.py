@@ -93,7 +93,7 @@ class ToolHCLClassifierAlignedModel(nn.Module):
                 hidden_size,
                 self.old_num_tools,
                 bias=True,
-                dtype=torch.bfloat16,
+                dtype=torch.float32,
                 device=classifier_device,
             )
             initialize_linear(self.classifier_old, seed)
@@ -103,7 +103,7 @@ class ToolHCLClassifierAlignedModel(nn.Module):
             hidden_size,
             self.new_num_tools,
             bias=True,
-            dtype=torch.bfloat16,
+            dtype=torch.float32,
             device=classifier_device,
         )
         initialize_linear(self.classifier_new, int(seed) + 1)
@@ -141,10 +141,10 @@ class ToolHCLClassifierAlignedModel(nn.Module):
             # ToolHCL classifies the final sequence position. Query tokenization
             # and right padding are kept identical across train and evaluation.
             pooled = output.last_hidden_state[:, -1, :]
-        logits_new = self.classifier_new(pooled)
+        logits_new = self.classifier_new(pooled.float())
         if self.classifier_old is None:
             return logits_new
-        logits_old = self.classifier_old(pooled)
+        logits_old = self.classifier_old(pooled.float())
         return torch.cat([logits_old, logits_new], dim=-1)
 
     def load_previous_as_old(self, classifier_state, expected_previous_total):

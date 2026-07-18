@@ -19,9 +19,12 @@ def build_parser():
     parser.add_argument("--model_path", default="/data/ptf/models_hf/Meta-Llama-3-8B")
     parser.add_argument("--device", default="cuda:0")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--base_epochs", type=int, default=2)
-    parser.add_argument("--incremental_epochs", type=int, default=2)
-    parser.add_argument("--learning_rate", type=float, default=1e-3)
+    parser.add_argument("--base_epochs", type=int, default=10)
+    parser.add_argument("--incremental_epochs", type=int, default=10)
+    parser.add_argument("--minimum_epochs", type=int, default=2)
+    parser.add_argument("--early_stopping_relative_delta", type=float, default=0.05)
+    parser.add_argument("--early_stopping_patience", type=int, default=1)
+    parser.add_argument("--learning_rate", type=float, default=1e-4)
     parser.add_argument("--micro_batch_size", type=int, default=16)
     parser.add_argument("--gradient_accumulation_steps", type=int, default=2)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -33,6 +36,9 @@ def build_parser():
     replay.add_argument("--sinkhorn_device", default=None)
     train = subparsers.add_parser("train")
     train.add_argument("--train_limit", type=int, default=None)
+    train_stage_parser = subparsers.add_parser("train-stage")
+    train_stage_parser.add_argument("--stage", choices=("base", "task1", "task2", "task3"), required=True)
+    train_stage_parser.add_argument("--train_limit", type=int, default=None)
     evaluate_parser = subparsers.add_parser("evaluate")
     evaluate_parser.add_argument("--limit", type=int, default=None)
     subparsers.add_parser("report")
@@ -49,6 +55,9 @@ def _config(args):
         seed=args.seed,
         base_epochs=args.base_epochs,
         incremental_epochs=args.incremental_epochs,
+        minimum_epochs=args.minimum_epochs,
+        early_stopping_relative_delta=args.early_stopping_relative_delta,
+        early_stopping_patience=args.early_stopping_patience,
         learning_rate=args.learning_rate,
         micro_batch_size=args.micro_batch_size,
         gradient_accumulation_steps=args.gradient_accumulation_steps,
@@ -91,6 +100,10 @@ def main():
         )
     elif args.command == "train":
         print(train_all(config, device=args.device, train_limit=args.train_limit))
+    elif args.command == "train-stage":
+        from .run import train_one_stage
+
+        print(train_one_stage(config, args.stage, device=args.device, train_limit=args.train_limit))
     elif args.command == "evaluate":
         evaluate(config, device=args.device, limit=args.limit)
     elif args.command == "report":

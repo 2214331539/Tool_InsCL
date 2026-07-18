@@ -60,9 +60,9 @@ would confound a replay-method comparison.
 |---|---|---|
 | LLaMA adaptation | LoRA rank 16 | frozen, no adapter |
 | Classifier | unified, all rows trainable | split, old frozen/new trainable |
-| Classifier dtype | float32 | bfloat16 |
+| Classifier dtype | float32 | float32 master weights, bf16 LLaMA compute |
 | Query template | neutral retrieval instruction prefix | raw ToolHCL query |
-| Learning rate | LoRA/classifier `1e-4` | new classifier `1e-3` |
+| Learning rate | LoRA/classifier `1e-4` | new classifier `1e-4` |
 
 Because these model policies differ, absolute numbers between the two versions
 are descriptive rather than a causal estimate of replay quality. Within either
