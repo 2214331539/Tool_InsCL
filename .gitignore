@@ -1,0 +1,31 @@
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Local model/data links and derived datasets
+links/
+data_toolhcl_inscl*
+dataset/
+
+# Checkpoints and experiment artifacts are intentionally not versioned
+checkpoints/
+archive/
+tool_inscl_runs*
+tool_inscl_smoke*
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.npy
+*.npz
+*.pkl
+
+# Local logs and generated figures
+*.log
+*.exit
+*.png

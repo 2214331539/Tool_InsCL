@@ -1,4 +1,39 @@
-# InsCL: Instruction-based Continual Learning
+# Tool-InsCL for Continual Tool Retrieval
+
+This fork contains two maintained ToolHCL comparison implementations. Generated
+data, model weights, caches and experiment outputs are intentionally excluded
+from Git.
+
+| Variant | Trainable model state | Classifier policy | InsCL replay | ToolHCL prompt/router |
+|---|---|---|---|---|
+| `tool_inscl_faithful` | shared LLaMA LoRA plus unified classifier | all cumulative rows trainable | Wasserstein + InsInfo | no |
+| `tool_inscl_classifier_aligned` | classifier only; LLaMA frozen | cumulative old rows frozen, new rows trainable | Wasserstein + InsInfo | no |
+
+The first variant preserves the LLM fine-tuning character of the original
+InsCL work. The second isolates ToolHCL's intended classifier inheritance and
+training rule without importing ToolHCL-specific prompt pools, routers, boxes,
+or auxiliary losses. Both use the same ToolHCL split, global tool-ID order,
+global candidate evaluation, replay budget and deterministic InsInfo tags.
+
+- [Faithful LLaMA + LoRA implementation](tool_inscl_faithful/README.md)
+- [Classifier-aligned implementation](tool_inscl_classifier_aligned/README.md)
+- [Experimental contract and comparison](TOOL_INSCL_VARIANTS.md)
+
+Quick entry points:
+
+```bash
+bash scripts/run_faithful_lora.sh
+bash scripts/run_faithful_converged.sh
+bash scripts/run_classifier_aligned.sh
+```
+
+The ToolHCL source/data root and local LLaMA path are configured through
+`TOOLHCL_ROOT`, `INSCL_ROOT`, and `LLAMA_PATH`. No external model download is
+performed by either implementation.
+
+---
+
+# Original InsCL: Instruction-based Continual Learning
 This repository contains code for the paper "[InsCL: A Data-efficient Continual Learning Paradigm for Fine-tuning Large Language Models with instructions](https://arxiv.org/abs/2403.11435)".
 We propose a novel paradigm called Instruction-based Continual Learning (InsCL). 
 InsCL dynamically replays previous data based on task similarity, calculated by Wasserstein Distance with instructions. 

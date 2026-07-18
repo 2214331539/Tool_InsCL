@@ -1,0 +1,8 @@
+accelerate>=0.30
+numpy>=1.26
+torch>=2.1
+tqdm>=4.64
+transformers>=4.45
+
+# Optional: replay.py uses its torch Sinkhorn fallback when POT is unavailable.
+POT>=0.9
