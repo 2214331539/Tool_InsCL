@@ -24,6 +24,22 @@ def initialize_linear(linear, seed):
             nn.init.zeros_(linear.bias)
 
 
+def pool_last_nonpad(last_hidden_state, attention_mask):
+    """Select each query's final real token under right padding."""
+    if last_hidden_state.ndim != 3 or attention_mask.ndim != 2:
+        raise RuntimeError("Expected hidden states [B, T, H] and attention mask [B, T]")
+    if last_hidden_state.shape[:2] != attention_mask.shape:
+        raise RuntimeError("Hidden-state and attention-mask sequence shapes differ")
+    mask = attention_mask.to(dtype=torch.bool)
+    if (~mask[:, :-1] & mask[:, 1:]).any():
+        raise RuntimeError("last-nonpad pooling requires right-padded attention masks")
+    lengths = mask.sum(dim=1)
+    if (lengths <= 0).any():
+        raise RuntimeError("Cannot pool an empty query")
+    row_ids = torch.arange(last_hidden_state.shape[0], device=last_hidden_state.device)
+    return last_hidden_state[row_ids, lengths.to(last_hidden_state.device) - 1]
+
+
 def concat_classifier_tensors(state):
     """Flatten a base or split classifier state in global tool-ID row order."""
     if "weight" in state:
@@ -138,9 +154,7 @@ class ToolHCLClassifierAlignedModel(nn.Module):
                 return_dict=True,
                 use_cache=False,
             )
-            # ToolHCL classifies the final sequence position. Query tokenization
-            # and right padding are kept identical across train and evaluation.
-            pooled = output.last_hidden_state[:, -1, :]
+            pooled = pool_last_nonpad(output.last_hidden_state, attention_mask)
         logits_new = self.classifier_new(pooled.float())
         if self.classifier_old is None:
             return logits_new

@@ -24,6 +24,7 @@ def initialize_config(config):
             "method": "Tool-InsCL-ClassifierAligned",
             "classifier": "ToolHCL-style cumulative frozen-old/trainable-new split linear classifier",
             "backbone": "full frozen LLaMA forward without LoRA",
+            "query_pooling": "last_nonpad_token",
             "loss": "global cross entropy",
             "replay": "InsCL Wasserstein allocation plus InsInfo-guided sampling",
             "excluded_toolhcl_components": [

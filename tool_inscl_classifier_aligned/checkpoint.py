@@ -8,8 +8,8 @@ from tool_inscl_faithful.utils import ensure_dir, tensor_checksum, utc_timestamp
 from .model import ToolHCLClassifierAlignedModel, concat_classifier_tensors
 
 
-FORMAT_VERSION = 1
-MODEL_KIND = "frozen_llama_toolhcl_split_classifier_no_prompt"
+FORMAT_VERSION = 2
+MODEL_KIND = "frozen_llama_toolhcl_split_classifier_last_nonpad_no_prompt"
 
 
 def _cpu_state(state):
@@ -63,6 +63,11 @@ def inspect_checkpoint(path):
         raise RuntimeError(f"Classifier-aligned checkpoint missing keys: {missing}")
     if payload["model_kind"] != MODEL_KIND:
         raise RuntimeError(f"Unexpected model_kind={payload['model_kind']!r}")
+    if int(payload["format_version"]) != FORMAT_VERSION:
+        raise RuntimeError(
+            f"Unsupported checkpoint format_version={payload['format_version']!r}; "
+            f"expected={FORMAT_VERSION}"
+        )
     old = int(payload["old_num_tools"])
     new = int(payload["new_num_tools"])
     total = int(payload["total_num_tools"])

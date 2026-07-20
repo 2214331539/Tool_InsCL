@@ -140,7 +140,8 @@ def evaluate_all(inscl_root, config, checkpoint_dir, output_dir, device="cuda:0"
     metrics = {
         "created_at": utc_timestamp(),
         "method": "inscl_classifier_aligned",
-        "model_kind": "frozen_llama_toolhcl_split_classifier_no_prompt",
+        "model_kind": "frozen_llama_toolhcl_split_classifier_last_nonpad_no_prompt",
+        "query_pooling": "last_nonpad_token",
         "global_candidates": True,
         "task_id_oracle": False,
         "routing_or_boxes": False,

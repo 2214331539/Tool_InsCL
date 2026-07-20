@@ -20,10 +20,14 @@ The query path is:
 ```text
 raw ToolHCL query
 -> frozen Meta-Llama-3-8B full Transformer forward
--> final sequence-position hidden state
+-> final non-padding token hidden state
 -> cumulative global classifier
 -> cross-entropy against global tool ID
 ```
+
+The final query representation is gathered from `attention_mask.sum(1) - 1`.
+It is invariant to right-padding length and evaluation batch composition; padded
+EOS positions are never used as classifier input.
 
 Classifier inheritance follows ToolHCL's intended CL contract:
 

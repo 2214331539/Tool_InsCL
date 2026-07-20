@@ -5,7 +5,7 @@ import torch
 
 from tool_inscl_faithful.utils import tensor_checksum
 
-from .checkpoint import MODEL_KIND, inspect_checkpoint
+from .checkpoint import FORMAT_VERSION, MODEL_KIND, inspect_checkpoint
 from .model import concat_classifier_tensors
 
 
@@ -29,7 +29,7 @@ def main():
     assert torch.equal(merged_bias[3:], new_bias)
 
     payload = {
-        "format_version": 1,
+        "format_version": FORMAT_VERSION,
         "model_kind": MODEL_KIND,
         "model_path": "/synthetic/llama",
         "old_num_tools": 3,
