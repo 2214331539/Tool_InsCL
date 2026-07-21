@@ -1,0 +1,80 @@
+from pathlib import Path
+
+from .config import asset_root
+from .data import prepare_data
+from .embeddings import build_instruction_embeddings
+from .instructions import build_instructions
+from .replay import build_replay_assets
+from .tagging import build_instruction_tags
+from .utils import read_json, sha256_file, utc_timestamp, write_json
+
+
+def _complete(root):
+    required = [
+        root / "data_manifest.json",
+        root / "instructions" / "tool_instructions.jsonl",
+        root / "tags" / "normalized_tags.jsonl",
+        root / "embeddings" / "instruction_embeddings.pt",
+        root / "replay" / "replay_manifest_task1.jsonl",
+        root / "replay" / "replay_manifest_task2.jsonl",
+        root / "replay" / "replay_manifest_task3.jsonl",
+        root / "replay" / "wasserstein_distances.json",
+    ]
+    return all(path.exists() for path in required), required
+
+
+def _asset_manifest(config, root, required, reused):
+    return {
+        "created_at": utc_timestamp(),
+        "asset_root": str(root.resolve()),
+        "toolhcl_root": str(Path(config.toolhcl_root).resolve()),
+        "model_path": str(Path(config.model_path).resolve()),
+        "seed": int(config.seed),
+        "replay_ratio": float(config.replay_ratio),
+        "tagger": "deterministic instruction-level rules",
+        "embedding_encoder": "full frozen local LLaMA mean pooling",
+        "replay": "Wasserstein allocation plus InsInfo-guided sampling",
+        "reused_existing_assets": bool(reused),
+        "files": {
+            str(path.relative_to(root)): {"size": path.stat().st_size, "sha256": sha256_file(path)}
+            for path in required
+        },
+    }
+
+
+def prepare_assets(config, device="cuda:0", force=False):
+    root = asset_root(config.inscl_root)
+    complete, required = _complete(root)
+    manifest_path = root / "asset_manifest.json"
+    if complete and not force:
+        print(f"[classifier-unified][prepare] reuse complete assets: {root}")
+        if manifest_path.exists():
+            return read_json(manifest_path)
+        manifest = _asset_manifest(config, root, required, reused=True)
+        write_json(manifest_path, manifest)
+        return manifest
+
+    prepare_data(config.toolhcl_root, config.inscl_root, exclude_eval_query_overlap=True)
+    build_instructions(config.inscl_root)
+    build_instruction_tags(config.inscl_root)
+    build_instruction_embeddings(
+        config.inscl_root,
+        config.model_path,
+        device=device,
+        batch_size=8,
+        max_length=256,
+        force=force,
+    )
+    build_replay_assets(
+        config.inscl_root,
+        replay_ratio=config.replay_ratio,
+        seed=config.seed,
+        sinkhorn_device=device,
+    )
+    complete, required = _complete(root)
+    if not complete:
+        missing = [str(path) for path in required if not path.exists()]
+        raise RuntimeError(f"Asset preparation incomplete: {missing}")
+    manifest = _asset_manifest(config, root, required, reused=False)
+    write_json(manifest_path, manifest)
+    return manifest

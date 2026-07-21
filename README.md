@@ -1,99 +1,40 @@
-# Tool-InsCL for Continual Tool Retrieval
+# Tool-InsCL Unified Classifier
 
-This fork contains two maintained ToolHCL comparison implementations. Generated
-data, model weights, caches and experiment outputs are intentionally excluded
-from Git.
+This repository contains one reproducible continual tool-retrieval baseline:
+**Tool-InsCL Unified Classifier (V6)**.
 
-| Variant | Trainable model state | Classifier policy | InsCL replay | ToolHCL prompt/router |
-|---|---|---|---|---|
-| `tool_inscl_faithful` | shared LLaMA LoRA plus unified classifier | all cumulative rows trainable | Wasserstein + InsInfo | no |
-| `tool_inscl_classifier_aligned` | classifier only; LLaMA frozen | cumulative old rows frozen, new rows trainable | Wasserstein + InsInfo | no |
+The implementation uses ToolHCL's four-stage data order and global tool-ID
+space, InsCL Wasserstein/InsInfo replay, a frozen local Meta-Llama-3-8B feature
+encoder, and one cumulative fully trainable classifier. It deliberately has no
+frozen historical classifier rows, split old/new heads, LoRA, prompt pool,
+router, boxes or task oracle.
 
-The first variant preserves the LLM fine-tuning character of the original
-InsCL work. The second isolates ToolHCL's intended classifier inheritance and
-training rule without importing ToolHCL-specific prompt pools, routers, boxes,
-or auxiliary losses. Both use the same ToolHCL split, global tool-ID order,
-global candidate evaluation, replay budget and deterministic InsInfo tags.
-
-- [Faithful LLaMA + LoRA implementation](tool_inscl_faithful/README.md)
-- [Classifier-aligned implementation](tool_inscl_classifier_aligned/README.md)
-- [Experimental contract and comparison](TOOL_INSCL_VARIANTS.md)
-
-Quick entry points:
+## Requirements
 
 ```bash
-bash scripts/run_faithful_lora.sh
-bash scripts/run_faithful_converged.sh
-bash scripts/run_classifier_aligned.sh
-bash scripts/run_classifier_aligned_max10_loss5pct.sh
+python -m pip install -r requirements_tool_inscl.txt
 ```
 
-The ToolHCL source/data root and local LLaMA path are configured through
-`TOOLHCL_ROOT`, `INSCL_ROOT`, and `LLAMA_PATH`. No external model download is
-performed by either implementation.
+The ToolHCL data and local LLaMA model are external dependencies and are never
+copied into this repository.
 
----
-
-# Original InsCL: Instruction-based Continual Learning
-This repository contains code for the paper "[InsCL: A Data-efficient Continual Learning Paradigm for Fine-tuning Large Language Models with instructions](https://arxiv.org/abs/2403.11435)".
-We propose a novel paradigm called Instruction-based Continual Learning (InsCL). 
-InsCL dynamically replays previous data based on task similarity, calculated by Wasserstein Distance with instructions. 
-And we further introduce an Instruction Information Metric (InsInfo) to quantify the complexity and diversity of instructions. According to InsInfo, InsCL guides the replay process more inclined to high-quality data.
-
-## Installation
-
-To install the experiment, please install the pip file. We chiefly just need pytorch and transformers package from huggingface. It might be a good idea to create a conda environment.
-```bash
-pip install -r requirements.txt
-```
-
-## Create training data with InsCL
-
-We obtain 16 categories by integrating English tasks in [SuperNI](https://arxiv.org/abs/2204.07705) dataset (loaded from https://github.com/allenai/natural-instructions), and conduct further experiments based on 16 reallocated tasks.
-The details of task composition are shown in the Appendix A.2 of [InsCL](https://openreview.net/forum?id=c2YfFbNHax3).
-We randomly hold out 20% instances on each task to test the LLM on different training stages, and store the train and test set in the _'dataset'_ folder.
-
-### Obtain tags
-
-High-performing open-source LLMs demonstrate the ability to annotate queries with tag entities, and the precision and consistency are proven through manual annotation. Consequently, we employ [GPT-4](https://arxiv.org/abs/2303.08774) (OpenAI, 2023) as an intention tagger and clean the raw tags, representing instructions at a fine-grained entity level.
-```bash
-cd replay
-python get_api_output.py
-```
-You can define your own function to call the api and store output tags.
-
-### InsCL replay
-
-After annotating the instructions, run the following code to sample replay data in the _'replay/replay_data'_ folder.
+## Full reproduction
 
 ```bash
-python InsCL_sampling.py --emb_file_path encoded_ins_dist.pkl --style curriculum_pWdist 
-```
-here we load prepared file that stores original instructions, embeddings and distributions from `emb_file_path`.
-Please generate corresponding instruction embeddings and modify the file path as needed.
-And `style` control the training order of tasks and the calculation method of Wasserstein Distance.
-When the real distribution of instructions can not be obtained, remove the '__pWdist_' at the end of style.
-
-To merge the replay data with source training data, you can run:
-```bash
-bash merge_data.sh
+export INSCL_ROOT=/path/to/Tool_InsCL
+export TOOLHCL_ROOT=/path/to/ToolHCHL
+export LLAMA_PATH=/path/to/Meta-Llama-3-8B
+export DATA_ROOT=/data/ptf/tool_inscl_classifier_unified_trend1
+export GPU=0
+cd "$INSCL_ROOT"
+bash scripts/run_classifier_unified_trend1.sh
 ```
 
-## Train and Evaluate
+Outputs:
 
-We call the training function in a sequential loop in the script to simulate incremental learning of staged fine-tuning. 
-Here we define `data_dir` as _'dataset/train'_ and `root_model` as _'llama_7B'_ (loaded from https://huggingface.co/baffo32/decapoda-research-llama-7B-hf).
-You can modify the dataset path and model path as needed.
-```bash
-cd ..
-bash run_train.sh
-```
+- `$DATA_ROOT/assets`: derived train/eval rows, tags, embeddings and replay;
+- `$DATA_ROOT/checkpoints`: `base.pt`, `task1.pt`, `task2.pt`, `task3.pt`;
+- `$DATA_ROOT/runs/metrics.json` and `$DATA_ROOT/runs/eval_matrix.csv`.
 
-Run the script to evaluate model with [Rouge-L](https://aclanthology.org/W04-1013/).
-```bash
-bash run_evaluate.sh
-```
-
-## Acknowledgements
-
-This repo relies on the [POT](https://pythonot.github.io/) packages for calculating Wasserstein Distance. We are grateful to the authors and maintainers of the project.
+See [the implementation contract](tool_inscl_classifier_unified/README.md)
+and [validated results](RESULTS.md).
