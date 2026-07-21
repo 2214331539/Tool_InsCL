@@ -42,6 +42,17 @@ def _asset_manifest(config, root, required, reused):
     }
 
 
+def _validate_manifest(root, manifest):
+    for relative, expected in manifest.get("files", {}).items():
+        path = root / relative
+        if not path.exists():
+            raise RuntimeError(f"Asset manifest file is missing: {path}")
+        if path.stat().st_size != int(expected["size"]):
+            raise RuntimeError(f"Asset size mismatch: {path}")
+        if sha256_file(path) != expected["sha256"]:
+            raise RuntimeError(f"Asset SHA-256 mismatch: {path}")
+
+
 def prepare_assets(config, device="cuda:0", force=False):
     root = asset_root(config.inscl_root)
     complete, required = _complete(root)
@@ -49,7 +60,9 @@ def prepare_assets(config, device="cuda:0", force=False):
     if complete and not force:
         print(f"[classifier-unified][prepare] reuse complete assets: {root}")
         if manifest_path.exists():
-            return read_json(manifest_path)
+            manifest = read_json(manifest_path)
+            _validate_manifest(root, manifest)
+            return manifest
         manifest = _asset_manifest(config, root, required, reused=True)
         write_json(manifest_path, manifest)
         return manifest

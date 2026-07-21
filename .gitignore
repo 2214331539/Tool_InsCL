@@ -7,16 +7,13 @@ __pycache__/
 .venv/
 venv/
 
-# Local model/data links and derived datasets
-links/
-data_toolhcl_inscl*
-dataset/
-
-# Checkpoints and experiment artifacts are intentionally not versioned
-checkpoints/
-archive/
-tool_inscl_runs*
-tool_inscl_smoke*
+# Local source links, generated assets and experiment artifacts
+/links
+/assets
+/checkpoints
+/runs
+tool_inscl_assets_classifier_unified/
+tool_inscl_runs_classifier_unified/
 *.pt
 *.pth
 *.ckpt

@@ -12,7 +12,7 @@ router, boxes or task oracle.
 ## Requirements
 
 ```bash
-python -m pip install -r requirements_tool_inscl.txt
+python -m pip install -r requirements.txt
 ```
 
 The ToolHCL data and local LLaMA model are external dependencies and are never
