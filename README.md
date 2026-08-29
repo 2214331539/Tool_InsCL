@@ -30,6 +30,13 @@ cd "$INSCL_ROOT"
 bash scripts/run_classifier_unified_trend1.sh
 ```
 
+For an isolated random-seed run, pass the seed and physical GPU index. Each
+seed gets its own replay manifests, checkpoints, logs, and metrics:
+
+```bash
+bash scripts/run_classifier_unified_toolbench_seed.sh 42 0
+```
+
 Outputs:
 
 - `$DATA_ROOT/assets`: derived train/eval rows, tags, embeddings and replay;
