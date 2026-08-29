@@ -17,6 +17,14 @@ def build_parser():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--base_epochs", type=int, default=1)
     parser.add_argument("--incremental_epochs", type=int, default=1)
+    parser.add_argument("--min_epochs", type=int, default=1)
+    parser.add_argument("--early_stopping_relative_improvement", type=float, default=None)
+    parser.add_argument("--early_stopping_patience", type=int, default=1)
+    parser.add_argument(
+        "--allow_eval_query_overlap",
+        action="store_true",
+        help="Retain exact query overlap between train and eval for legacy/leaky-data runs.",
+    )
     parser.add_argument("--learning_rate", type=float, default=1e-4)
     parser.add_argument("--micro_batch_size", type=int, default=16)
     parser.add_argument("--gradient_accumulation_steps", type=int, default=2)
@@ -41,6 +49,10 @@ def _config(args):
         seed=args.seed,
         base_epochs=args.base_epochs,
         incremental_epochs=args.incremental_epochs,
+        min_epochs=args.min_epochs,
+        early_stopping_relative_improvement=args.early_stopping_relative_improvement,
+        early_stopping_patience=args.early_stopping_patience,
+        exclude_eval_query_overlap=not args.allow_eval_query_overlap,
         learning_rate=args.learning_rate,
         micro_batch_size=args.micro_batch_size,
         gradient_accumulation_steps=args.gradient_accumulation_steps,

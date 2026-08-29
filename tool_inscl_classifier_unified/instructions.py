@@ -2,7 +2,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .config import STAGES, asset_root
-from .utils import iter_jsonl, sha256_text, utc_timestamp, write_json, write_jsonl
+from .utils import iter_jsonl, read_json, sha256_text, utc_timestamp, write_json, write_jsonl
 
 
 def instruction_text(tool):
@@ -20,6 +20,7 @@ def instruction_text(tool):
 
 def build_instructions(inscl_root):
     shared = asset_root(inscl_root)
+    data_manifest = read_json(shared / "data_manifest.json")
     registry = {row["tool_id"]: row for row in iter_jsonl(shared / "data" / "tool_registry.jsonl")}
     counts_by_tool = defaultdict(Counter)
     sample_ids_by_tool = defaultdict(list)
@@ -77,7 +78,11 @@ def build_instructions(inscl_root):
             "original_inscl_input": "user query",
             "original_inscl_output": "global positive_tool_id",
         },
-        "source": "training splits only after exact-query leakage filtering",
+        "source": (
+            "training splits after exact-query leakage filtering"
+            if data_manifest.get("exclude_eval_query_overlap", True)
+            else "original training splits with exact eval-query overlap retained"
+        ),
         "instruction_count": len(rows),
         "stage_summary": stage_summary,
         "output": str(output.resolve()),

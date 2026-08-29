@@ -52,6 +52,13 @@ class QueryCollator:
         return batch
 
 
+def relative_loss_improvement(previous_loss, current_loss):
+    if previous_loss is None:
+        return None
+    denominator = max(abs(float(previous_loss)), 1e-12)
+    return (float(previous_loss) - float(current_loss)) / denominator
+
+
 def load_training_rows(inscl_root, stage, limit=None):
     current_path = shared_asset_root(inscl_root) / "data" / f"train_{stage}.jsonl"
     current = list(iter_jsonl(current_path))
@@ -146,6 +153,18 @@ def train_stage(
     collator = QueryCollator(tokenizer, config["max_length"])
     optimizer = _build_optimizer(model, config)
     epochs = int(config["base_epochs"] if stage == "base" else config["incremental_epochs"])
+    min_epochs = int(config.get("min_epochs", 1))
+    early_stop_threshold = config.get("early_stopping_relative_improvement")
+    early_stop_threshold = (
+        None if early_stop_threshold is None else float(early_stop_threshold)
+    )
+    early_stop_patience = int(config.get("early_stopping_patience", 1))
+    if min_epochs < 1 or min_epochs > epochs:
+        raise ValueError(f"min_epochs must be in [1, {epochs}], got {min_epochs}")
+    if early_stop_threshold is not None and early_stop_threshold < 0:
+        raise ValueError("early_stopping_relative_improvement must be non-negative")
+    if early_stop_patience < 1:
+        raise ValueError("early_stopping_patience must be positive")
     gradient_accumulation = int(config["gradient_accumulation_steps"])
     old_num_tools = int(expansion["old_num_tools"])
     old_before = (
@@ -156,7 +175,16 @@ def train_stage(
     old_gradient_norm_first_update = None
     old_rows_changed_first_update = None
     epoch_records = []
+    below_threshold_epochs = 0
+    early_stopped = False
+    early_stop_reason = None
     started = time.monotonic()
+
+    print(
+        f"[classifier-unified][schedule] stage={stage} max_epochs={epochs} "
+        f"min_epochs={min_epochs} relative_improvement_threshold={early_stop_threshold} "
+        f"patience={early_stop_patience}"
+    )
 
     for epoch in range(epochs):
         generator = torch.Generator().manual_seed(int(config["seed"]) + 1000 * stage_index + epoch)
@@ -212,6 +240,17 @@ def train_stage(
             iterator.set_postfix(loss=f"{loss.item():.4f}", updates=updates)
         average_loss = running / max(samples, 1)
         epoch_seconds = time.monotonic() - epoch_start
+        previous_loss = epoch_records[-1]["average_global_ce"] if epoch_records else None
+        relative_improvement = relative_loss_improvement(previous_loss, average_loss)
+        if (
+            early_stop_threshold is not None
+            and epoch + 1 >= min_epochs
+            and relative_improvement is not None
+        ):
+            if relative_improvement < early_stop_threshold:
+                below_threshold_epochs += 1
+            else:
+                below_threshold_epochs = 0
         epoch_records.append(
             {
                 "epoch": epoch + 1,
@@ -220,12 +259,25 @@ def train_stage(
                 "optimizer_updates": updates,
                 "epoch_seconds": epoch_seconds,
                 "samples_per_second": samples / max(epoch_seconds, 1e-9),
+                "relative_loss_improvement": relative_improvement,
+                "early_stop_below_threshold_epochs": below_threshold_epochs,
             }
         )
         print(
             f"[classifier-unified][epoch] stage={stage} epoch={epoch + 1}/{epochs} "
-            f"loss={average_loss:.8f}"
+            f"loss={average_loss:.8f} relative_improvement={relative_improvement}"
         )
+        if below_threshold_epochs >= early_stop_patience:
+            early_stopped = True
+            early_stop_reason = (
+                f"relative loss improvement remained below {early_stop_threshold:.6f} "
+                f"for {early_stop_patience} epoch(s) after min_epochs={min_epochs}"
+            )
+            print(
+                f"[classifier-unified][early-stop] stage={stage} "
+                f"completed_epochs={epoch + 1} reason={early_stop_reason}"
+            )
+            break
 
     old_checksum_after = (
         tensor_checksum(model.classifier.weight[:old_num_tools].detach().cpu())
@@ -249,6 +301,13 @@ def train_stage(
         "loss": "global cross entropy over one unified cumulative classifier",
         "parameter_summary": model.parameter_summary(),
         "epoch_records": epoch_records,
+        "max_epochs": epochs,
+        "min_epochs": min_epochs,
+        "completed_epochs": len(epoch_records),
+        "early_stopping_relative_improvement": early_stop_threshold,
+        "early_stopping_patience": early_stop_patience,
+        "early_stopped": early_stopped,
+        "early_stop_reason": early_stop_reason,
         "old_rows_gradient_norm_first_update": old_gradient_norm_first_update,
         "old_rows_changed_first_update": old_rows_changed_first_update,
         "old_rows_checksum_before": old_checksum_before,

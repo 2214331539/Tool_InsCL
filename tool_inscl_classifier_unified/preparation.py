@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from .config import asset_root
+from .config import STAGES, asset_root
 from .data import prepare_data
 from .embeddings import build_instruction_embeddings
 from .instructions import build_instructions
@@ -15,9 +15,7 @@ def _complete(root):
         root / "instructions" / "tool_instructions.jsonl",
         root / "tags" / "normalized_tags.jsonl",
         root / "embeddings" / "instruction_embeddings.pt",
-        root / "replay" / "replay_manifest_task1.jsonl",
-        root / "replay" / "replay_manifest_task2.jsonl",
-        root / "replay" / "replay_manifest_task3.jsonl",
+        *(root / "replay" / f"replay_manifest_{stage}.jsonl" for stage in STAGES[1:]),
         root / "replay" / "wasserstein_distances.json",
     ]
     return all(path.exists() for path in required), required
@@ -31,6 +29,7 @@ def _asset_manifest(config, root, required, reused):
         "model_path": str(Path(config.model_path).resolve()),
         "seed": int(config.seed),
         "replay_ratio": float(config.replay_ratio),
+        "exclude_eval_query_overlap": bool(config.exclude_eval_query_overlap),
         "tagger": "deterministic instruction-level rules",
         "embedding_encoder": "full frozen local LLaMA mean pooling",
         "replay": "Wasserstein allocation plus InsInfo-guided sampling",
@@ -67,7 +66,11 @@ def prepare_assets(config, device="cuda:0", force=False):
         write_json(manifest_path, manifest)
         return manifest
 
-    prepare_data(config.toolhcl_root, config.inscl_root, exclude_eval_query_overlap=True)
+    prepare_data(
+        config.toolhcl_root,
+        config.inscl_root,
+        exclude_eval_query_overlap=bool(config.exclude_eval_query_overlap),
+    )
     build_instructions(config.inscl_root)
     build_instruction_tags(config.inscl_root)
     build_instruction_embeddings(

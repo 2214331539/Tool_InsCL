@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -109,6 +110,15 @@ def extract_query_target(item):
     return query, match.group(1).strip(), match.group(2).strip()
 
 
+def extract_query(item):
+    for message in item.get("conversations", []):
+        if message.get("role") == "user":
+            query = str(message.get("content", "")).strip()
+            if query:
+                return query
+    return ""
+
+
 def target_key(tool_name, api_name):
     return f"{normalize_name(api_name)}for{normalize_name(tool_name)}"
 
@@ -129,20 +139,41 @@ def cumulative_target_map(registry, stage):
     return mapping, ambiguous
 
 
-def parse_split(path, stage, split, target_map):
+def parse_split(path, stage, split, target_map, allowed_tool_ids=None):
     payload = read_json(path)
     rows, failures = [], Counter()
+    allowed_tool_ids = set(target_map.values()) if allowed_tool_ids is None else set(allowed_tool_ids)
     for raw_index, item in enumerate(payload):
         parsed = extract_query_target(item)
-        if parsed is None:
-            failures["invalid_conversation_or_target"] += 1
+        query = extract_query(item)
+        tool_name = parsed[1] if parsed else ""
+        api_name = parsed[2] if parsed else ""
+        direct_label = item.get("target_tool_id")
+        if not query:
+            failures["missing_query"] += 1
             continue
-        query, tool_name, api_name = parsed
-        key = target_key(tool_name, api_name)
-        if key not in target_map:
-            failures["target_not_in_cumulative_tool_map"] += 1
-            continue
-        label = int(target_map[key])
+        if direct_label is not None:
+            try:
+                label = int(direct_label)
+            except (TypeError, ValueError):
+                failures["invalid_target_tool_id"] += 1
+                continue
+            if label not in allowed_tool_ids:
+                failures["target_tool_id_not_in_cumulative_tools"] += 1
+                continue
+            target_split = str(item.get("target_split", "")).strip()
+            if target_split and target_split != stage:
+                failures["target_split_mismatch"] += 1
+                continue
+        else:
+            if parsed is None:
+                failures["invalid_conversation_or_target"] += 1
+                continue
+            key = target_key(tool_name, api_name)
+            if key not in target_map:
+                failures["target_not_in_cumulative_tool_map"] += 1
+                continue
+            label = int(target_map[key])
         query_hash = sha256_text(query)
         rows.append(
             {
@@ -150,6 +181,7 @@ def parse_split(path, stage, split, target_map):
                 "source_task": stage,
                 "split": split,
                 "raw_index": raw_index,
+                "source_id": item.get("source_id"),
                 "query": query,
                 "query_hash": query_hash,
                 "positive_tool_id": label,
@@ -175,7 +207,9 @@ def prepare_data(toolhcl_root, inscl_root, exclude_eval_query_overlap=True):
         paths = source_paths(toolhcl_root, stage)
         mapping, ambiguous = cumulative_target_map(registry, stage)
         ambiguities[stage] = {key: ids for key, ids in ambiguous.items()}
-        eval_rows, failures, raw_count = parse_split(paths["eval"], stage, "eval", mapping)
+        eval_rows, failures, raw_count = parse_split(
+            paths["eval"], stage, "eval", mapping, range(stage_totals[stage])
+        )
         parsed_eval[stage] = eval_rows
         eval_query_hashes.update(row["query_hash"] for row in eval_rows)
         parse_stats["eval"][stage] = {
@@ -196,7 +230,9 @@ def prepare_data(toolhcl_root, inscl_root, exclude_eval_query_overlap=True):
     for stage in STAGES:
         paths = source_paths(toolhcl_root, stage)
         mapping, _ = cumulative_target_map(registry, stage)
-        train_rows, failures, raw_count = parse_split(paths["train"], stage, "train", mapping)
+        train_rows, failures, raw_count = parse_split(
+            paths["train"], stage, "train", mapping, range(stage_totals[stage])
+        )
         before = len(train_rows)
         removed = [row for row in train_rows if row["query_hash"] in eval_query_hashes]
         if exclude_eval_query_overlap:
@@ -230,6 +266,7 @@ def prepare_data(toolhcl_root, inscl_root, exclude_eval_query_overlap=True):
     manifest = {
         "created_at": utc_timestamp(),
         "toolhcl_root": str(Path(toolhcl_root).resolve()),
+        "source_dataset_root": os.environ.get("TOOL_INSCL_DATASET_ROOT"),
         "inscl_root": str(Path(inscl_root).resolve()),
         "exclude_eval_query_overlap": bool(exclude_eval_query_overlap),
         "source_files": source_info,
